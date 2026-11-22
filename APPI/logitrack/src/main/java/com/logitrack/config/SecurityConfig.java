@@ -14,6 +14,7 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -47,15 +48,19 @@ public class SecurityConfig {
         return new HttpSessionSecurityContextRepository();
     }
 
-    // Permite que el frontend (Live Server, puerto 5500) llame a la API enviando la cookie de sesión
+    /**
+     * CORS abierto: el frontend es independiente y puede abrirse desde cualquier equipo
+     * (archivo local, Live Server, otro puerto). No se usan cookies entre origenes,
+     * la autenticacion viaja en la cabecera Authorization, por eso se permite cualquier origen.
+     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of(
-                "http://localhost:5500", "http://127.0.0.1:5500"));
+        config.setAllowedOriginPatterns(List.of("*"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Content-Type"));
-        config.setAllowCredentials(true);
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        config.setAllowCredentials(false);
+        config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
@@ -64,19 +69,24 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        // Respuesta 401 en JSON (sin la ventana emergente de usuario y contraseña del navegador)
+        AuthenticationEntryPoint noAutenticado = (req, res, e) ->
+                escribir(req, res, 401, "No autenticado: inicia sesión en /auth/login");
+
         http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/login", "/auth/register").permitAll()
-                        .requestMatchers("/", "/index.html", "/style.css", "/app.js", "/favicon.ico").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.DELETE, "/bodegas/**", "/productos/**").hasRole("ADMIN")
                         .requestMatchers("/auditorias/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
+                // Acepta la cabecera "Authorization: Basic ..." ademas de la sesion (cookie).
+                // Asi un frontend en otro equipo puede autenticarse en cada peticion.
+                .httpBasic(basic -> basic.authenticationEntryPoint(noAutenticado))
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((req, res, e) ->
-                                escribir(req, res, 401, "No autenticado: inicia sesión en /auth/login"))
+                        .authenticationEntryPoint(noAutenticado)
                         .accessDeniedHandler((req, res, e) ->
                                 escribir(req, res, 403, "No tienes permisos para esta operación")))
                 .logout(logout -> logout
