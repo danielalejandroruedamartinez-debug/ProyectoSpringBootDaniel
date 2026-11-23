@@ -1,6 +1,6 @@
 # LogiTrack S.A. — Sistema de gestión y auditoría de bodegas
 
-API REST con **Spring Boot** para controlar el inventario de varias bodegas: registra productos, bodegas y movimientos (entradas, salidas y transferencias), protege el acceso con **sesión y roles** y guarda una **auditoría automática** de cada cambio. Incluye documentación **Swagger/OpenAPI 3** y un frontend web en HTML, CSS y JavaScript.
+API REST con **Spring Boot** para controlar el inventario de varias bodegas: registra productos, bodegas y movimientos (entradas, salidas y transferencias), protege el acceso con **autenticación y roles** y guarda una **auditoría automática** de cada cambio. Incluye documentación **Swagger/OpenAPI 3** y un **frontend independiente** en HTML, CSS y JavaScript que se conecta a la API desde cualquier equipo de la red.
 
 > Manual de usuario completo (PDF): [`docs/Manual_Usuario_LogiTrack.pdf`](docs/Manual_Usuario_LogiTrack.pdf)
 
@@ -10,15 +10,15 @@ API REST con **Spring Boot** para controlar el inventario de varias bodegas: reg
 
 1. [Funcionalidades](#funcionalidades)
 2. [Tecnologías](#tecnologías)
-3. [Estructura del proyecto](#estructura-del-proyecto)
-4. [Instalación y ejecución](#instalación-y-ejecución)
+3. [Estructura del repositorio](#estructura-del-repositorio)
+4. [Instalación y ejecución de la API](#instalación-y-ejecución-de-la-api)
 5. [Usuarios y roles](#usuarios-y-roles)
-6. [Frontend](#frontend)
-7. [Documentación con Swagger](#documentación-con-swagger)
-8. [Ejemplos de endpoints](#ejemplos-de-endpoints)
-9. [Reglas de negocio](#reglas-de-negocio)
-10. [Manejo de errores](#manejo-de-errores)
-11. [Conectarse desde otro equipo](#conectarse-desde-otro-equipo)
+6. [Frontend independiente](#frontend-independiente)
+7. [Conectar el frontend con la API](#conectar-el-frontend-con-la-api)
+8. [Documentación con Swagger](#documentación-con-swagger)
+9. [Ejemplos de endpoints](#ejemplos-de-endpoints)
+10. [Reglas de negocio](#reglas-de-negocio)
+11. [Manejo de errores](#manejo-de-errores)
 12. [Diagrama de clases](#diagrama-de-clases)
 13. [Capturas](#capturas)
 14. [Autor](#autor)
@@ -31,7 +31,7 @@ API REST con **Spring Boot** para controlar el inventario de varias bodegas: reg
 - **Productos:** CRUD completo (`id`, `nombre`, `categoria`, `stock`, `precio`). El stock solo cambia con movimientos.
 - **Movimientos de inventario:** `ENTRADA`, `SALIDA` y `TRANSFERENCIA` entre bodegas, con fecha, usuario responsable, bodegas y productos con cantidades. Cada movimiento se registra completo o no se registra (transacción).
 - **Auditoría automática:** cada `INSERT`, `UPDATE` y `DELETE` de bodegas y productos queda registrado con fecha y hora, usuario, entidad y valores anterior y nuevo. Se implementa con `@EntityListeners` de JPA.
-- **Seguridad:** Spring Security con **login por sesión** (cookie `JSESSIONID`), contraseñas con BCrypt y roles `ADMIN` y `EMPLEADO`.
+- **Seguridad:** Spring Security con contraseñas BCrypt y roles `ADMIN` y `EMPLEADO`. Acepta **sesión** (cookie `JSESSIONID`, usada por Swagger) y **HTTP Basic** (cabecera `Authorization`, usada por el frontend independiente). No usa JWT.
 - **Consultas y reportes:**
   - Productos con stock bajo (menos de 10 unidades).
   - Movimientos por rango de fechas (`BETWEEN`).
@@ -39,7 +39,7 @@ API REST con **Spring Boot** para controlar el inventario de varias bodegas: reg
   - Resumen general en JSON: stock total por bodega y productos más movidos.
 - **Errores:** manejo global con `@RestControllerAdvice` y respuestas JSON para 400, 401, 403, 404, 409 y 500. Validaciones con `@NotBlank`, `@Size`, `@Min`, etc.
 - **Documentación:** Swagger UI con OpenAPI 3.
-- **Frontend:** página web para iniciar sesión, administrar bodegas y productos, registrar movimientos y ver reportes y auditoría.
+- **Frontend:** página web para iniciar sesión, administrar bodegas y productos, registrar movimientos y ver reportes y auditoría. Se abre aparte de la API y se conecta por dirección IP.
 
 ## Tecnologías
 
@@ -47,43 +47,48 @@ API REST con **Spring Boot** para controlar el inventario de varias bodegas: reg
 |---|---|
 | Java | 21 |
 | Spring Boot | 4.1.2 |
-| Spring Security (sesión, BCrypt) | 7.1 |
+| Spring Security (sesión y HTTP Basic, BCrypt) | 7.1 |
 | Spring Data JPA con Hibernate | 7.4 |
 | Base de datos | MariaDB 13 o MySQL |
 | Swagger / OpenAPI 3 (springdoc) | 3.1.1 |
 | Validación y utilidades | Bean Validation, Lombok |
 | Frontend | HTML, CSS y JavaScript (sin frameworks) |
 
-## Estructura del proyecto
+## Estructura del repositorio
+
+La API y el frontend son proyectos independientes:
 
 ```
-logitrack/
-├─ frontend/                      Página web (se empaqueta dentro de la aplicación)
+<repositorio>/
+├─ logitrack-api/                 API Spring Boot (se abre en IntelliJ)
+│   ├─ src/main/java/com/logitrack/
+│   │   ├─ config/                SecurityConfig, OpenApiConfig, AuditoriaListener, DatosIniciales
+│   │   ├─ controller/            Auth, Bodega, Producto, Movimiento, Reporte, Auditoria
+│   │   ├─ service/               Reglas de negocio y transacciones
+│   │   ├─ repository/            Interfaces de Spring Data JPA
+│   │   ├─ model/                 Entidades y enumeraciones
+│   │   ├─ dto/                   Objetos de petición y respuesta
+│   │   ├─ security/              UserDetailsServiceImpl y UsuarioActual
+│   │   └─ exception/             Manejo global de errores
+│   ├─ src/main/resources/
+│   │   ├─ application.properties
+│   │   ├─ schema.sql             Creación de las 7 tablas
+│   │   └─ data.sql               Bodegas y productos de ejemplo
+│   └─ pom.xml
+├─ frontend/                      Frontend independiente (se abre en VS Code o en el navegador)
 │   ├─ index.html
 │   ├─ style.css
-│   └─ app.js
+│   ├─ app.js
+│   └─ config.js                  Dirección por defecto de la API
 ├─ docs/
 │   ├─ Manual_Usuario_LogiTrack.pdf
 │   └─ capturas/                  Imágenes del README
-├─ src/main/java/com/logitrack/
-│   ├─ config/                    SecurityConfig, OpenApiConfig, AuditoriaListener, DatosIniciales
-│   ├─ controller/                Auth, Bodega, Producto, Movimiento, Reporte, Auditoria
-│   ├─ service/                   Reglas de negocio y transacciones
-│   ├─ repository/                Interfaces de Spring Data JPA
-│   ├─ model/                     Entidades y enumeraciones
-│   ├─ dto/                       Objetos de petición y respuesta
-│   ├─ security/                  UserDetailsServiceImpl y UsuarioActual
-│   └─ exception/                 Manejo global de errores
-├─ src/main/resources/
-│   ├─ application.properties
-│   ├─ schema.sql                 Creación de las 7 tablas
-│   └─ data.sql                   Bodegas y productos de ejemplo
-└─ pom.xml
+└─ README.md
 ```
 
 ---
 
-## Instalación y ejecución
+## Instalación y ejecución de la API
 
 ### Requisitos
 
@@ -95,12 +100,12 @@ logitrack/
 
 ```bash
 git clone <URL_DEL_REPOSITORIO>
-cd logitrack
+cd <repositorio>/logitrack-api
 ```
 
 ### 2. Preparar la base de datos
 
-La aplicación crea sola la base `logitrack_db` (si no existe), las tablas con `schema.sql` y los datos de ejemplo con `data.sql`. Solo necesita un usuario con permisos. Con el usuario por defecto del proyecto:
+La API crea sola la base `logitrack_db` (si no existe), las tablas con `schema.sql` y los datos de ejemplo con `data.sql`. Solo necesita un usuario con permisos. Con el usuario por defecto del proyecto:
 
 ```sql
 CREATE USER 'logitrack'@'localhost' IDENTIFIED BY '1234';
@@ -123,7 +128,15 @@ mvnw.cmd spring-boot:run        # Windows
 java -jar target/logitrack-0.0.1-SNAPSHOT.jar
 ```
 
-Cuando aparezca `Started LogitrackApplication`, abre **http://localhost:8080/**.
+Cuando aparezca `Started LogitrackApplication`, la API queda escuchando en el puerto **8080**. No tiene pantalla propia: se usa desde el [frontend](#frontend-independiente) o desde [Swagger](#documentación-con-swagger).
+
+### 4. Comprobar que funciona
+
+```bash
+curl -u admin:admin123 http://localhost:8080/bodegas
+```
+
+Debe responder `200` con la lista de bodegas.
 
 ### Configuración
 
@@ -152,7 +165,7 @@ java -jar target/logitrack-0.0.1-SNAPSHOT.jar
 
 ## Usuarios y roles
 
-El usuario **admin** se crea automáticamente la primera vez que arranca la aplicación.
+El usuario **admin** se crea automáticamente la primera vez que arranca la API.
 
 | Usuario | Contraseña | Rol |
 |---|---|---|
@@ -168,21 +181,76 @@ Los usuarios nuevos se crean con `POST /auth/register` y siempre tienen rol **EM
 | Eliminar bodegas y productos | No | Sí |
 | Consultar auditorías | No | Sí |
 
-## Frontend
+---
 
-La carpeta `frontend/` se empaqueta dentro de la aplicación, así que se sirve desde la misma dirección que la API:
+## Frontend independiente
 
-**http://localhost:8080/**
+La carpeta `frontend/` es una página estática que **no forma parte de la API**: se abre en otro equipo (o en el mismo) y se conecta a ella por la red.
+
+```
+frontend/
+├─ index.html
+├─ style.css
+├─ app.js
+└─ config.js
+```
 
 Desde la página se puede iniciar sesión, administrar productos y bodegas (crear, editar y, como ADMIN, eliminar), agregar stock, registrar movimientos y consultar stock bajo, resumen y auditoría.
 
-Para desarrollar el frontend con *Live Server* de VS Code (puerto 5500), el backend ya permite ese origen con CORS. En la evaluación conviene usar siempre la dirección del servidor (ver [Conectarse desde otro equipo](#conectarse-desde-otro-equipo)).
+### Cómo abrirlo
+
+- **VS Code:** abrir la carpeta `frontend/`, clic derecho en `index.html` y *Open with Live Server*.
+- **Sin instalar nada:** doble clic en `index.html`.
+
+### Dirección de la API (variable global)
+
+La pantalla de inicio de sesión tiene el campo **Servidor de la API** y el botón **Probar conexión**. La dirección que se escribe queda guardada en el navegador. Además, `config.js` define la dirección por defecto en una variable global:
+
+```javascript
+window.LOGITRACK_API_URL = "http://localhost:8080";
+```
+
+Se puede escribir solo la IP (por ejemplo `192.168.1.50`); el puerto `8080` se agrega solo.
+
+### Cómo se autentica
+
+Como la página y la API están en equipos distintos, el navegador no reenvía la cookie de sesión. Por eso, después de iniciar sesión (`POST /auth/login`), el frontend envía el usuario y la contraseña en cada petición con la cabecera `Authorization` (HTTP Basic). Las credenciales se guardan solo mientras la pestaña esté abierta. Para ello la API habilita CORS para cualquier origen.
+
+---
+
+## Conectar el frontend con la API
+
+El día de la prueba, la API puede correr en un equipo (por ejemplo, el del docente) y el frontend abrirse en otro.
+
+**En el equipo de la API**
+
+1. Arrancar la API (sección [Instalación y ejecución de la API](#instalación-y-ejecución-de-la-api)).
+2. Permitir el puerto `8080` en el firewall. En Windows, aceptar el aviso de Java para redes privadas; en Linux con ufw: `sudo ufw allow 8080/tcp`.
+3. Averiguar la IP del equipo: `ipconfig` en Windows; `ip a` o `hostname -I` en Linux y macOS (la dirección `192.168.x.x`).
+
+**En el equipo del frontend**
+
+1. Conectarse a la misma red.
+2. Abrir `frontend/index.html` (Live Server o doble clic).
+3. Escribir la IP del equipo de la API en **Servidor de la API** y pulsar **Probar conexión**. Debe decir «Conexión correcta».
+4. Iniciar sesión (`admin` / `admin123`).
+
+**Si no conecta**
+
+| Síntoma | Qué revisar |
+|---|---|
+| «No se pudo conectar con...» | Firewall del equipo de la API, IP correcta, que la API esté corriendo |
+| No conecta ni con el firewall abierto | La red aísla los equipos entre sí (común en redes de instituciones): usar un punto de acceso del celular |
+| El login da 401 o hay error de CORS (F12 > Console) | La API que corre es una versión sin HTTP Basic ni CORS abierto |
+| La página está en `https` | Abrir el frontend como archivo local o con Live Server (la API usa `http`) |
+
+---
 
 ## Documentación con Swagger
 
-Swagger UI: **http://localhost:8080/swagger-ui.html** (especificación OpenAPI en `/v3/api-docs`).
+Swagger UI: **http://localhost:8080/swagger-ui.html** (especificación OpenAPI en `/v3/api-docs`). Con la API en otro equipo, usar su IP.
 
-La autenticación es por sesión, no por token. Para probar los endpoints protegidos:
+Para probar los endpoints protegidos:
 
 1. Abre **Autenticación › POST /auth/login**, pulsa *Try it out* y envía:
    ```json
@@ -196,7 +264,7 @@ La autenticación es por sesión, no por token. Para probar los endpoints proteg
 
 ## Ejemplos de endpoints
 
-Los ejemplos usan `curl` con un archivo de cookies (`-c` guarda la sesión, `-b` la reutiliza).
+Los ejemplos usan `curl` con HTTP Basic (`-u usuario:contraseña`). También se puede usar sesión con cookie: `-c sesion.txt` en el login y `-b sesion.txt` en las siguientes peticiones.
 
 ### Autenticación
 
@@ -206,13 +274,13 @@ curl -X POST http://localhost:8080/auth/register \
   -H "Content-Type: application/json" \
   -d '{"username":"maria","password":"clave123"}'
 
-# Iniciar sesión (guarda la cookie en sesion.txt)
-curl -c sesion.txt -X POST http://localhost:8080/auth/login \
+# Iniciar sesión (valida las credenciales y crea la sesión)
+curl -X POST http://localhost:8080/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"admin123"}'
 
-# Usuario de la sesión actual
-curl -b sesion.txt http://localhost:8080/auth/me
+# Usuario y rol de las credenciales enviadas
+curl -u admin:admin123 http://localhost:8080/auth/me
 ```
 
 Respuesta del login:
@@ -225,40 +293,40 @@ Respuesta del login:
 
 ```bash
 # Listar bodegas
-curl -b sesion.txt http://localhost:8080/bodegas
+curl -u admin:admin123 http://localhost:8080/bodegas
 
 # Crear una bodega
-curl -b sesion.txt -X POST http://localhost:8080/bodegas \
+curl -u admin:admin123 -X POST http://localhost:8080/bodegas \
   -H "Content-Type: application/json" \
   -d '{"nombre":"Bodega Cali","ubicacion":"Cali","capacidad":4000,"encargado":"Marta Díaz"}'
 
 # Crear un producto (el stock inicial siempre es 0)
-curl -b sesion.txt -X POST http://localhost:8080/productos \
+curl -u admin:admin123 -X POST http://localhost:8080/productos \
   -H "Content-Type: application/json" \
   -d '{"nombre":"Teclado","categoria":"Tecnología","precio":120000}'
 
 # Productos con stock bajo (menos de 10 unidades)
-curl -b sesion.txt http://localhost:8080/productos/stock-bajo
+curl -u admin:admin123 http://localhost:8080/productos/stock-bajo
 
 # Eliminar un producto (solo ADMIN)
-curl -b sesion.txt -X DELETE http://localhost:8080/productos/5
+curl -u admin:admin123 -X DELETE http://localhost:8080/productos/5
 ```
 
 ### Movimientos
 
 ```bash
 # Entrada: 50 laptops a la bodega 1
-curl -b sesion.txt -X POST http://localhost:8080/movimientos \
+curl -u admin:admin123 -X POST http://localhost:8080/movimientos \
   -H "Content-Type: application/json" \
   -d '{"tipo":"ENTRADA","bodegaDestinoId":1,"detalles":[{"productoId":1,"cantidad":50}]}'
 
 # Transferencia: 20 laptops de la bodega 1 a la 2
-curl -b sesion.txt -X POST http://localhost:8080/movimientos \
+curl -u admin:admin123 -X POST http://localhost:8080/movimientos \
   -H "Content-Type: application/json" \
   -d '{"tipo":"TRANSFERENCIA","bodegaOrigenId":1,"bodegaDestinoId":2,"detalles":[{"productoId":1,"cantidad":20}]}'
 
 # Movimientos por rango de fechas
-curl -b sesion.txt "http://localhost:8080/movimientos/entre-fechas?desde=2026-11-01&hasta=2026-11-30"
+curl -u admin:admin123 "http://localhost:8080/movimientos/entre-fechas?desde=2026-11-01&hasta=2026-11-30"
 ```
 
 Respuesta de una transferencia (`201 Created`):
@@ -279,12 +347,12 @@ Respuesta de una transferencia (`201 Created`):
 
 ```bash
 # Resumen general
-curl -b sesion.txt http://localhost:8080/reportes/resumen
+curl -u admin:admin123 http://localhost:8080/reportes/resumen
 
 # Auditorías (solo ADMIN)
-curl -b sesion.txt http://localhost:8080/auditorias
-curl -b sesion.txt "http://localhost:8080/auditorias/por-usuario?usuario=maria"
-curl -b sesion.txt "http://localhost:8080/auditorias/por-operacion?operacion=UPDATE"
+curl -u admin:admin123 http://localhost:8080/auditorias
+curl -u admin:admin123 "http://localhost:8080/auditorias/por-usuario?usuario=maria"
+curl -u admin:admin123 "http://localhost:8080/auditorias/por-operacion?operacion=UPDATE"
 ```
 
 Respuesta del resumen:
@@ -357,33 +425,11 @@ Todos los errores usan el mismo formato JSON:
 | Código | Cuándo |
 |---|---|
 | 400 | Datos inválidos (con `detalles` por campo) o regla de negocio, como stock insuficiente |
-| 401 | Sin sesión o credenciales incorrectas |
+| 401 | Sin credenciales o credenciales incorrectas |
 | 403 | El rol no permite la acción |
 | 404 | El recurso no existe |
 | 409 | Nombre duplicado o registro en uso |
 | 500 | Error interno |
-
----
-
-## Conectarse desde otro equipo
-
-El servidor (quien ejecuta la aplicación) y el cliente (quien la usa) pueden ser equipos distintos de la misma red.
-
-> Abre siempre la dirección del servidor, por ejemplo `http://192.168.1.50:8080/`. No abras `index.html` directamente desde el computador: el login usa una cookie y el navegador no la envía si la página y la API vienen de direcciones distintas.
-
-**En el equipo servidor**
-
-1. Arrancar la aplicación (sección [Instalación y ejecución](#instalación-y-ejecución)).
-2. Permitir el puerto `8080` en el firewall. En Windows, aceptar el aviso de Java para redes privadas; en Linux con ufw: `sudo ufw allow 8080/tcp`.
-3. Averiguar la IP: `ipconfig` en Windows, `hostname -I` en Linux y macOS.
-
-**En el equipo cliente**
-
-1. Conectarse a la misma red.
-2. Comprobar que se alcanza: `curl -i http://IP_DEL_SERVIDOR:8080/` debe responder `200`.
-3. Abrir `http://IP_DEL_SERVIDOR:8080/` e iniciar sesión.
-
-Si no conecta, revisar el firewall del servidor. Algunas redes de instituciones aíslan los equipos entre sí; en ese caso, conectar ambos a un punto de acceso creado con un celular.
 
 ---
 
@@ -463,7 +509,7 @@ classDiagram
     Auditoria ..> OperacionAuditoria
 ```
 
-La arquitectura por capas (`controller` → `service` → `repository` → base de datos), con seguridad, manejo de errores y auditoría como módulos transversales, se explica con diagramas en el [manual de usuario](docs/Manual_Usuario_LogiTrack.pdf).
+La arquitectura por capas (`controller` → `service` → `repository` → base de datos), con seguridad, manejo de errores y auditoría como módulos transversales, y un ejemplo de autenticación se explican en el [manual de usuario](docs/Manual_Usuario_LogiTrack.pdf).
 
 ## Capturas
 
@@ -478,7 +524,7 @@ Las imágenes van en `docs/capturas/`.
 
 ### Frontend
 
-![Inicio de sesión](docs/capturas/frontend-login.png)
+![Inicio de sesión y conexión al servidor](docs/capturas/frontend-login.png)
 ![Productos](docs/capturas/frontend-productos.png)
 ![Registro de movimientos](docs/capturas/frontend-movimientos.png)
 ![Resumen](docs/capturas/frontend-resumen.png)
