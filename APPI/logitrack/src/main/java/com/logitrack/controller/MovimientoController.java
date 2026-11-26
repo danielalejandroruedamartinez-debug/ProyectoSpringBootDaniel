@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -43,6 +44,13 @@ public class MovimientoController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
         return movimientoService.porRangoFechas(desde, hasta);
     }
+
+    @Operation (summary = "Listar los 10 movimentos mas recientes")
+    @GetMapping("/movimientos/recientes")
+    public ResponseEntity<List<MovimientoResponse>> listarRecientes(){
+        return ResponseEntity.ok(movimientoService.listarRecientes());
+    }
+
 
     @Operation(summary = "Obtener un movimiento por id")
     @GetMapping("/{id}")

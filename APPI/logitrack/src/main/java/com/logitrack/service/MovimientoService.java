@@ -99,6 +99,14 @@ public class MovimientoService {
     }
 
     @Transactional(readOnly = true)
+    public List<MovimientoResponse> listarRecientes() {
+        return movimientoRepository.findTop10ByOrdenByDesc()
+                .stream()
+                .map(this::aRespuesta)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public MovimientoResponse obtener(Long id) {
         return movimientoRepository.findById(id)
                 .map(this::aRespuesta)
